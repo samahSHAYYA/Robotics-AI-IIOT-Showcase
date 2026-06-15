@@ -15,7 +15,7 @@ from typing import Any
 
 import redis.asyncio as aioredis
 
-from app.inference import run_mock_inference
+from app.inference import run_inference, load_models
 
 STREAM_INPUT: str = 'events:core-platform'
 STREAM_OUTPUT: str = 'events:ai-service'
@@ -41,29 +41,44 @@ async def ensure_group(r: aioredis.Redis):
         pass
 
 
+_models_loaded: bool = False
+
+
 async def process_message(msg_data: dict[str, str]) -> dict[str, Any] | None:
     """
-    Runs mock inference on a single sensor event.
+    Runs real TF model inference on a single sensor event.
 
     @param msg_data: Decoded Redis stream message fields.
 
     @return prediction: Serialisable ML prediction dict, or None.
     """
+    global _models_loaded
+
+    if not _models_loaded:
+        load_models()
+        _models_loaded = True
 
     event_type: str = msg_data.get('event_type', '')
 
-    ALLOWED_EVENT_TYPES: frozenset[str] = frozenset({'sensor.reading', 'camera.frame'})
+    ALLOWED_EVENT_TYPES: frozenset[str] = frozenset({'sensor.reading', 'camera.frame', 'sensor.batch', 'quality.check'})
 
     if event_type not in ALLOWED_EVENT_TYPES:
         return None
 
     logger.info('Inferring from event type=%s', event_type)
 
-    prediction: dict[str, Any] = run_mock_inference(msg_data)
+    prediction: dict[str, Any] = run_inference(msg_data)
 
     prediction['trace_id'] = msg_data.get('trace_id', str(uuid.uuid4()))
     prediction['timestamp'] = datetime.now(timezone.utc).isoformat()
     prediction['source'] = 'ai-service'
+
+    # Log to in-memory prediction log for API access
+    try:
+        from app.model_api import log_prediction
+        log_prediction(prediction)
+    except Exception:
+        pass
 
     return prediction
 

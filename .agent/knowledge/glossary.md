@@ -5,7 +5,11 @@
 **assembly**: Production domain for line orchestration events (`phase_change`,
 `batch_start`, `batch_end`, `reject`).
 
+**AI Models tab**: Frontend panel (`AIModelsPanel.tsx`) that displays TensorFlow model information, architecture, metrics, predictions, and drift. Accessed via `ai-models` permission role.
+
 **authFetch**: Frontend utility (`utils/auth-fetch.ts`) that wraps `fetch()` with automatic JWT Bearer token attachment. On 401 responses, removes `sf_*` localStorage keys and dispatches `auth:expired` custom event.
+
+**AnomalyDetectionAutoencoder**: Undercomplete autoencoder TensorFlow model for multivariate sensor anomaly detection. Input: 8 sensor dimensions. Output: reconstruction MSE, anomaly flag, health score.
 
 ## C
 
@@ -22,6 +26,8 @@ camera, safety supervision, and humanoid missions.
 
 **degraded**: Safety mode for non-critical faults. System continues with
 reduced capability.
+
+**DefectDetector**: 1D CNN TensorFlow model for quality defect classification. Input: 32-step × 8-sensor sequence. Output: defect probability (0–1), binary classification.
 
 **Doxygen**: Documentation generator for C++ API reference.
 Output at `docs/doxygen/html/`.
@@ -56,6 +62,8 @@ alerts.
 
 **ml**: Domain for ML events (`inference`, `prediction`, `model_load`, `drift`).
 
+**model_api**: FastAPI router (`app/model_api.py`) exposing 8 REST endpoints at `/api/v1/ai/*` for model management, prediction logging, and drift monitoring.
+
 ## O
 
 **ops-api**: Python/FastAPI service providing REST endpoints for dashboards
@@ -70,6 +78,8 @@ and control clients.
 **running**: Normal safety mode. All systems operational.
 
 **role hierarchy**: Six levels — super_admin (100), tenant_admin (80), factory_admin (60), integrator (50), operator (40), viewer (20). Endpoints declare minimum role via `require_role(minimum)`.
+
+**RULPredictor**: LSTM TensorFlow model for Remaining Useful Life prediction. Input: 32-step × 8-sensor degradation sequence. Output: RUL percentage (0–1), days to maintenance.
 
 ## S
 
@@ -93,8 +103,12 @@ sensor measurements. Conversions to operational units are explicit call-sites.
 
 ## T
 
+**TensorFlow**: Deep learning framework (v2.18) used for training and inference of anomaly detection, RUL prediction, and defect detection models. Runs on CPU in the ai-service container.
+
 **trace_id**: UUID v4 propagated across services for event correlation.
 Transported via HTTP header `X-Trace-Id` or Redis Stream field.
+
+**training pipeline**: Python script (`app/models/train.py`) that generates synthetic sensor data, trains three TF models, evaluates them, and saves to `/app/models/` during Docker build.
 
 ## W
 

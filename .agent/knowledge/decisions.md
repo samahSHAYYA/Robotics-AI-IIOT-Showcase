@@ -210,3 +210,60 @@ This file records significant decisions. Each entry answers:
   keys are well-known and version-controlled in `AuthContext.login()` and
   `AuthContext.logout()`, so maintenance is straightforward. This avoids
   data loss and user frustration from wiped preferences.
+
+---
+
+## ADR-012: Real TensorFlow models for ML inference
+
+- **Context:** The ai-service originally used mock inference functions
+  (`_mock_defect_detection`, `_mock_maintenance_forecast`) that returned random
+  numbers. This meant the "AI" in the showcase was entirely fake — no actual
+  machine learning.
+
+- **Decision:**
+  1. Replace `run_mock_inference()` with `run_inference()` backed by real
+     TensorFlow models.
+  2. Train three models during Docker build: anomaly autoencoder, LSTM RUL
+     predictor, 1D CNN defect detector.
+  3. Ship models as `.keras` files in the Docker image at `/app/models/`.
+  4. Graceful fallback to mock output if models fail to load (defensive).
+
+- **Rationale:** Portfolio-grade showcase demands real ML. TensorFlow 2.18
+  provides mature Keras API, works CPU-only, and has official Python 3.12
+  wheels. The models are small enough (34–425 KB) to ship in the image without
+  external model registries. Synthetic training data means no real sensor data
+  is needed while still producing meaningful inference outputs.
+
+---
+
+## ADR-013: Model training at Docker build time
+
+- **Context:** Models need to exist at runtime. Options: pre-download from a
+  registry, bake into image, or train at container startup.
+
+- **Decision:** Train all three models during `docker compose build` via
+  `RUN uv run python -m app.models.train` in the Dockerfile.
+
+- **Rationale:**
+  - Training takes ~95 seconds on CPU — acceptable for build time.
+  - Models are deterministic (fixed seed 42) — reproducible builds.
+  - No external storage or network dependency at runtime.
+  - Container startup is fast (~2s to load models from disk).
+  - Trade-off: image size increases by ~1 MB (model files).
+
+---
+
+## ADR-014: In-memory prediction log with API access
+
+- **Context:** The frontend model inspector needs to display prediction
+  statistics and drift reports. Persisting every prediction to Postgres would
+  add latency and complexity.
+
+- **Decision:** Maintain an in-memory circular buffer of the last 1000
+  predictions in `model_api.py`. Expose via `GET /predictions`,
+  `GET /predictions/summary`, and `GET /drift`.
+
+- **Rationale:** 1000 entries is sufficient for the showcase's live
+  statistics (anomaly rate, drift score). No DB dependency. Data resets on
+  service restart, which is acceptable for a demo/portfolio project.
+  The consumer logs predictions via `log_prediction()` after each inference.

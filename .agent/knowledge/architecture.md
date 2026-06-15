@@ -6,24 +6,23 @@ Four Docker services on a single bridge network (`showcase_net`), orchestrated
 via Docker Compose:
 
 ```
+
 core-platform (C++20)  --->  events:core-platform  --->  ai-service
-                                                               |
-                                                               v
+                                                                |
+                                                                v
 edge-sim (Python)      --->  events:edge-sim        --->  ops-api
-                                                               |
+                                                                |
 ai-service (Python)    --->  events:ai-service      --->  ops-api
-                                                               |
-                                          ops-api (Python) ----+
-                                                               |
-                                               +---------------+
-                                               |
-                                          HTTP /api/*
-                                               |
-                                          ops-frontend (React)
-                                               |
-                                          integration-service (Python 3.14)
-                                               |
-                                          postgres
+                                      |
+                          /api/v1/ai/* (REST)
+                                      |
+                                 ops-api proxy
+                                      |
+                                 ops-frontend (React)
+                                      |
+                                 integration-service
+                                      |
+                                 postgres
 ```
 
 All services communicate through Redis Streams for async events. The frontend
@@ -34,7 +33,7 @@ reads only through the REST API — it has no direct stream access.
 | Service | Language | Status | Concerns |
 |---|---|---|---|
 | `core-platform` | C++20 | Full | Sensor sim, assembly, safety, humanoid |
-| `ai-service` | Python 3.12 | Stub | ML inference, anomaly, model lifecycle |
+| `ai-service` | Python 3.12 | Full | ML inference (TF models), anomaly detection, RUL prediction, defect detection, model lifecycle, model inspection API |
 | `ops-api` | Python 3.12 | Stub | REST, aggregation, queries, validation |
 | `ops-frontend` | TS/React | Stub | Dashboard, telemetry, control |
 | `edge-sim` | Python 3.12 | Stub | IoT sensor grid, failure mode simulation |
@@ -89,6 +88,65 @@ viewer        (20)  — read-only
 Each endpoint uses `require_role(minimum)` hierarchy check or
 `get_current_user` for token validation only. `require_factory_access()` and
 `require_tenant_access()` add data-scoping layers.
+
+## AI/ML Architecture
+
+### TensorFlow models
+
+Three models trained on synthetic factory sensor data during Docker build:
+
+| Model | Type | Architecture | Input | Output |
+|-------|------|------------|-------|--------|
+| AnomalyDetectionAutoencoder | Autoencoder | 8→6→3→6→8 | 8 sensor dims | Reconstruction MSE, anomaly flag, health score |
+| RULPredictor | LSTM | LSTM(64)→Dropout→LSTM(32)→Dense(16)→Dense(1) | 32-step × 8-sensor sequence | RUL percentage (0–1), days to maintenance |
+| DefectDetector | 1D CNN | Conv1D(32)→BN→Pool→Conv1D(64)→GAP→Dense(32)→Dense(1) | 32-step × 8-sensor sequence | Defect probability (0–1), binary classification |
+
+All models are serialized as `.keras` format with `.joblib` scalers. The training
+script (`app/models/train.py`) generates synthetic data, trains for 20–30 epochs,
+evaluates with validation splits, and saves metrics.
+
+### Inference pipeline
+
+1. Events arrive on `events:core-platform` stream (sensor.reading, camera.frame, etc.)
+2. Consumer extracts sensor vector from event payload (named keys or array)
+3. Routes to correct model based on event type:
+   - `sensor.reading` → anomaly detection
+   - `sensor.batch` → RUL prediction
+   - `camera.frame` / `quality.check` → defect detection
+4. Model prediction is enriched with trace_id, timestamp, and alert severity
+5. Published to `events:ai-service` stream
+6. Copied to in-memory prediction log (last 1000) for API access
+
+### Model management API
+
+The ai-service exposes 8 REST endpoints at `/api/v1/ai/*`:
+
+| Endpoint | Method | Description | Min Role |
+|----------|--------|-------------|----------|
+| `/models` | GET | List all models with metadata | viewer |
+| `/models/{id}` | GET | Single model details | viewer |
+| `/models/{id}/architecture` | GET | Layer-by-layer architecture | viewer |
+| `/metrics` | GET | Training metrics & load status | viewer |
+| `/predictions` | GET | Recent prediction log | viewer |
+| `/predictions/summary` | GET | Stats by model/type/alert | viewer |
+| `/drift` | GET | Drift detection report | viewer |
+| `/reload` | POST | Reload all models from disk | super_admin |
+
+Endpoints are proxied through `ops-api` (`app/routes/ai_proxy.py`) which adds JWT
+auth and forwards to `http://ai-service:8002`.
+
+### Frontend AI Models tab
+
+A new `AIModelsPanel` component (in `components/AIModelsPanel.tsx`) provides:
+- Summary metrics row (models count, loaded, predictions, anomaly rate, drift score)
+- Model cards grid with type badges, status indicator, gauge bars
+- Drill-down with 4 sub-tabs: Overview, Architecture, Predictions, Drift
+- Cross-model training metrics comparison table
+- Auto-refresh every 10 seconds
+
+The tab is registered in `DashboardLayout.tsx` under the "AI" tab alongside the
+chat panel. It requires the `ai-models` permission, which is granted to all roles
+with `chat` access (viewer and above).
 
 ## Redis Stream topology
 

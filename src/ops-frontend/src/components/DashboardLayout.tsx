@@ -13,6 +13,7 @@ import DigitalTwinMap from '../components/DigitalTwinMap'
 import { MapSettingsProvider } from '../contexts/MapSettingsContext'
 import RobotCamera from '../components/RobotCamera'
 import ChatPanel from '../components/ChatPanel'
+import AIModelsPanel from '../components/AIModelsPanel'
 import EnergyWidget from '../components/EnergyWidget'
 import PredictiveMaintenance from '../components/PredictiveMaintenance'
 import OEEWidget from '../components/OEEWidget'
@@ -128,8 +129,8 @@ export default function DashboardLayout() {
     if (canAccess('camera')) {
       tabs.push({ key: 'camera', label: `📷 ${t('tab.camera')}`, panels: ['camera'] })
     }
-    if (canAccess('chat')) {
-      tabs.push({ key: 'ai', label: `💬 ${t('tab.ai')}`, panels: ['chat'] })
+    if (canAccess('chat') || canAccess('ai-models')) {
+      tabs.push({ key: 'ai', label: `💬 ${t('tab.ai')}`, panels: ['chat', 'ai-models'] })
     }
     return tabs
   })()
@@ -800,6 +801,11 @@ export default function DashboardLayout() {
                           )}
                         </div>
                       </div>
+                    </div>
+                  )}
+                  {showPanelForTab('ai-models') && (
+                    <div className="panel panel-ai-models">
+                      <AIModelsPanel />
                     </div>
                   )}
                 </>

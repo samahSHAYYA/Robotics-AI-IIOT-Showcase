@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.consumer import run_consumer
+from app.model_api import router as model_api_router
 
 # Feature 45: OpenTelemetry distributed tracing (optional dependency)
 try:
@@ -52,6 +53,13 @@ async def lifespan(app: FastAPI):
 
     _consumer_task = asyncio.create_task(run_consumer(REDIS_URL))
 
+    # Load TF models
+    from app.inference import load_models
+    try:
+        load_models()
+    except Exception as e:
+        logger.warning('Failed to load TF models: %s', e)
+
     yield
 
     if _consumer_task is not None:
@@ -74,6 +82,9 @@ app = FastAPI(
 # Feature 45: Wire up OpenTelemetry tracing (instruments FastAPI + HTTPX)
 if _otel_available and setup_tracing is not None:
     setup_tracing(app)
+
+
+app.include_router(model_api_router)
 
 
 @app.get('/health')

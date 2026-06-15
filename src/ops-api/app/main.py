@@ -70,6 +70,9 @@ from app.routes import inventory as inventory_router
 # Task 106: Integration Service KPI Proxy
 from app.routes import integration_proxy as integration_proxy_router
 
+# AI Service proxy (model management + inspection)
+from app.routes import ai_proxy as ai_proxy_router
+
 # Feature 30: Analytics engine (fed by broadcast loop)
 from app import analytics_engine
 
@@ -425,6 +428,9 @@ app.include_router(inventory_router.router)
 # Task 106: Integration Service KPI Proxy
 app.include_router(integration_proxy_router.router)
 
+# AI Service proxy (model management + inspection)
+app.include_router(ai_proxy_router.router)
+
 
 @app.get('/')
 async def root():
@@ -464,6 +470,10 @@ async def root():
             'shifts_summary': '/api/v1/shifts/summary',
             'inventory_summary': '/api/v1/inventory/summary',
             'integrations_summary': '/api/v1/integrations/summary',
+            'ai_models': '/api/v1/ai/models',
+            'ai_metrics': '/api/v1/ai/metrics',
+            'ai_predictions': '/api/v1/ai/predictions',
+            'ai_drift': '/api/v1/ai/drift',
         },
     }
 
